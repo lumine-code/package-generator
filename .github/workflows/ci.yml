@@ -42,7 +42,6 @@ jobs:
       run:
         shell: bash
     env:
-      LUMINE_JASMINE_REPORTER: list
       LUMINE_RESOURCE_PATH: ${{ github.workspace }}/lumine
       LUMINE_HOME: ${{ github.workspace }}/.package-generator-runtime/home
       HOME: ${{ github.workspace }}/.package-generator-runtime/home
@@ -89,12 +88,12 @@ jobs:
       - name: Install spec dependency packages
         working-directory: lumine
         run: node script/install-spec-packages.js --package ../package-generator --home "$LUMINE_HOME" --github-env "$GITHUB_ENV"
-      - name: Run the Jasmine spec suite
+      - name: Run the Node integration tests
         working-directory: lumine
         timeout-minutes: 20
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum npm start -- --test ../package-generator/spec
+            xvfb-run --auto-servernum node script/test-renderer.js ../package-generator/test/integration
           else
-            npm start -- --test ../package-generator/spec
+            node script/test-renderer.js ../package-generator/test/integration
           fi

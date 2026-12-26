@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const promises = require("node:fs/promises");
 const os = require("node:os");
@@ -10,8 +12,7 @@ describe("generated package registration and tips", () => {
   const links = new Set();
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "generated-ready-")));
     main = (await lumine.packages.activatePackage("package-generator")).mainModule;
     view = main.ensureView();
@@ -50,21 +51,27 @@ describe("generated package registration and tips", () => {
     await view.confirm();
     const metadata = JSON.parse(fs.readFileSync(path.join(target, "package.json"), "utf8"));
     const theme = metadata.themes[0].name;
-    expect(lumine.packages.getAvailablePackages().some((pack) => pack.name === metadata.name)).toBe(
+    assert.equal(
+      lumine.packages.getAvailablePackages().some((pack) => pack.name === metadata.name),
       true,
     );
-    expect(lumine.themes.getLoadedThemes().map((pack) => pack.name)).toContain(theme);
-    expect(lumine.packages.getLoadedPackage(theme)?.metadata.theme).toBe("syntax");
-    expect(lumine.themes.getActiveThemeNames()).not.toContain(theme);
+    assert.ok(
+      lumine.themes
+        .getLoadedThemes()
+        .map((pack) => pack.name)
+        .includes(theme),
+    );
+    assert.equal(lumine.packages.getLoadedPackage(theme)?.metadata.theme, "syntax");
+    assert.ok(!lumine.themes.getActiveThemeNames().includes(theme));
   });
 
-  it("finishes an explicitly confirmed theme job after retirement without late registry publication", async () => {
+  it("finishes an explicitly confirmed theme job after retirement without late registry publication", async (t) => {
     const target = destination("retired-theme");
     let release, notifyStarted;
     const started = new Promise((resolve) => (notifyStarted = resolve));
     const blocked = new Promise((resolve) => (release = resolve));
     const write = promises.writeFile;
-    spyOn(promises, "writeFile").and.callFake(async (file, ...args) => {
+    t.mock.method(promises, "writeFile", async (file, ...args) => {
       await write(file, ...args);
       if (file === path.join(target, "package.json")) {
         notifyStarted();
@@ -79,17 +86,18 @@ describe("generated package registration and tips", () => {
     release();
     await confirmed;
     const metadata = JSON.parse(fs.readFileSync(path.join(target, "package.json"), "utf8"));
-    expect(fs.existsSync([...links][0])).toBe(true);
-    expect(lumine.packages.getLoadedPackage(metadata.themes[0].name)).toBeUndefined();
-    expect(lumine.project.getPaths()).not.toContain(target);
+    assert.equal(fs.existsSync([...links][0]), true);
+    assert.equal(lumine.packages.getLoadedPackage(metadata.themes[0].name), undefined);
+    assert.ok(!lumine.project.getPaths().includes(target));
   });
 
   it("renders an unbound generated command tip and upgrades it for an optional user binding", async () => {
     const target = destination("generated-command");
-    const { generatePackage } = require("../lib/templates");
+    const { generatePackage } = require("../../lib/templates");
     await generatePackage("package", target);
     const generated = await lumine.packages.activatePackage(target);
     const provider = generated.mainModule.provideBackgroundTips();
+
     const BackgroundTips = require(
       path.join(lumine.packages.resolvePackagePath("background-tips"), "lib/background-tips-view"),
     );
@@ -98,13 +106,13 @@ describe("generated package registration and tips", () => {
         source: provider.tips[0],
         packageName: provider.packageName,
       });
-    expect(render()).toContain("Command Palette");
+    assert.ok(render().includes("Command Palette"));
     const source = "generated-command-tip-binding";
     lumine.keymaps.add(source, {
       "lumine-workspace": { "ctrl-alt-g": `${provider.packageName}:toggle` },
     });
     try {
-      expect(render()).toContain('class="keystroke"');
+      assert.ok(render().includes('class="keystroke"'));
     } finally {
       lumine.keymaps.removeBindingsFromSource(source);
     }

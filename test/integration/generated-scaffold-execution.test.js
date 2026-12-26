@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -6,12 +8,11 @@ const { spawnSync } = require("node:child_process");
 describe("Package Generator runnable scaffolds", () => {
   let scratch, generatePackage;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"]) {
-      spyOn(lumine.shell, method).and.resolveTo();
+      t.mock.method(lumine.shell, method, async () => {});
     }
-    spyOn(lumine.application, "openWindow").and.resolveTo();
+    t.mock.method(lumine.application, "openWindow", async () => {});
     scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "scaffold-specs-")));
     const pack = await lumine.packages.activatePackage("package-generator");
     ({ generatePackage } = require(path.join(pack.path, "lib", "templates.js")));
@@ -57,19 +58,24 @@ describe("Package Generator runnable scaffolds", () => {
       path.join(home, "packages", name),
       process.platform === "win32" ? "junction" : "dir",
     );
+    // Load the unmodified generated tests in the same suite as their guards.
+    // The editor isolates hooks registered by different test files.
+    const harness = path.join(generated, "test", "owned-scaffold.test.js");
     fs.writeFileSync(
-      path.join(generated, "spec", "00-owned-boundaries-spec.js"),
-      `beforeEach(() => {
+      harness,
+      `const { beforeEach, afterEach } = require("node:test");
+beforeEach((t) => {
   for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"]) {
-    spyOn(lumine.shell, method).and.resolveTo();
+    t.mock.method(lumine.shell, method, async () => {});
   }
-  spyOn(lumine.application, "openWindow").and.resolveTo();
+  t.mock.method(lumine.application, "openWindow", async () => {});
 });
 afterEach(async () => {
   if (lumine.packages.isPackageActive(${JSON.stringify(name)})) await lumine.packages.deactivatePackage(${JSON.stringify(name)});
   if (lumine.packages.getLoadedPackage(${JSON.stringify(name)})) await lumine.packages.unloadPackage(${JSON.stringify(name)});
   await lumine.fileWatchClient.settlePendingTeardown();
 });
+require(${JSON.stringify("./integration/" + name + ".test.js")});
 `,
     );
     // Fleet CI runs the source artifact directly and need not override its
@@ -87,9 +93,9 @@ afterEach(async () => {
       LUMINE_RESOURCE_PATH: editorRoot,
       LUMINE_TEST_PACKAGES: "",
       LUMINE_DISABLE_SHELLING_OUT_FOR_ENVIRONMENT: "true",
-      LUMINE_JASMINE_REPORTER: "list",
     };
     delete env.ELECTRON_RUN_AS_NODE;
+    delete env.NODE_TEST_CONTEXT;
     const logPath = path.join(scratch, "scaffold-runtime.log");
     const electronRoot = path.join(editorRoot, "node_modules", "electron");
     const electronDist = fs.realpathSync.native(path.join(electronRoot, "dist"));
@@ -111,15 +117,7 @@ afterEach(async () => {
     try {
       result = spawnSync(
         electronPath,
-        [
-          "--no-sandbox",
-          "--enable-logging",
-          ".",
-          "-f",
-          "--dev",
-          "--test",
-          path.join(generated, "spec"),
-        ],
+        ["--no-sandbox", "--enable-logging", ".", "-f", "--dev", "--test", harness],
         {
           cwd: editorRoot,
           env,
@@ -133,21 +131,30 @@ afterEach(async () => {
       fs.closeSync(fd);
     }
     const log = fs.readFileSync(logPath, "utf8");
-    console.log(`Owned generated-scaffold runtime (${mode}):\n${log}`);
-    const summary = log
-      .split(/\r?\n/)
-      .filter((line) => /specs?,|ReferenceError|LUMINE_TEST_EXIT/.test(line))
-      .join("\n");
-    expect(result.status).withContext(summary).toBe(0);
-    expect(log).withContext(summary).toContain("1 spec, 0 failures");
-    expect(log).not.toMatch(/\b[1-9]\d* pending specs?\b/);
+    const lines = log.split(/\r?\n/);
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, log);
+    assert.deepEqual(
+      lines.filter((line) => line.startsWith("LUMINE_TEST_EXIT_STATUS=")),
+      ["LUMINE_TEST_EXIT_STATUS=0"],
+      log,
+    );
+    const summary = lines.find((line) => line.startsWith('{"tests":'));
+    assert.ok(summary, log);
+    const counts = JSON.parse(summary);
+    assert.equal(counts.tests, 1, log);
+    assert.equal(counts.passed, 1, log);
   }
 
-  it("executes the generated editor-package spec in the actual current Jasmine runtime", async () => {
-    await runScaffold("package", "owned-generated-package");
-  }, 45000);
+  it(
+    "executes the generated editor-package test in the running editor",
+    { timeout: 45000 },
+    async () => {
+      await runScaffold("package", "owned-generated-package");
+    },
+  );
 
-  it("keeps the generated syntax-theme spec runnable", async () => {
+  it("keeps the generated syntax-theme spec runnable", { timeout: 45000 }, async () => {
     await runScaffold("theme", "owned-generated-theme-syntax");
-  }, 45000);
+  });
 });
