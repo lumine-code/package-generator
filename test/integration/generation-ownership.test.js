@@ -120,10 +120,7 @@ describe("package-generator confirmed job ownership", () => {
     assert.equal(lumine.project.addPath.mock.callCount(), 0);
     nextGate.resolve();
     await second;
-    assert.deepEqual(
-      lumine.project.addPath.mock.calls.map((call) => call.arguments),
-      [[newerDestination]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.project.addPath), [[newerDestination]]);
     assert.equal(
       JSON.parse(fs.readFileSync(path.join(destination, "package.json"))).engines.lumine,
       "^1.0.0",

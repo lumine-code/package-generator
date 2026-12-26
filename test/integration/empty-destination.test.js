@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -68,17 +67,10 @@ describe("Package Generator empty destination", () => {
     assert.equal(fs.existsSync(path.join(scratch, "install")), false);
     assert.deepEqual(lumine.project.getPaths(), previousProjects);
     assert.equal(view.panel.isVisible(), true);
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        view.inputDialog.setStatus.mock.calls,
-        [
-          {
-            type: "error",
-            message: "Enter a package name.",
-          },
-        ],
-      ),
-    );
+    globalThis.assertCalledWith(view.inputDialog.setStatus, {
+      type: "error",
+      message: "Enter a package name.",
+    });
   }
 
   it("refuses an empty query before cwd normalization can create a sibling scaffold", async () => {
@@ -104,8 +96,8 @@ describe("Package Generator empty destination", () => {
     assert.ok(lumine.project.getPaths().includes(target));
     assert.equal(view.panel.isVisible(), false);
     assert.deepEqual(
-      view.inputDialog.setStatus.mock.calls
-        .map((call) => call.arguments)
+      globalThis
+        .callArgs(view.inputDialog.setStatus)
         .filter(([status]) => status?.type === "error"),
       [],
     );

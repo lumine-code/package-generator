@@ -66,7 +66,7 @@ describe("generated scaffolds", () => {
         input,
       });
     const initialized = git(["init", "--quiet", "--template="]);
-    assert.ok(initialized.status === 0);
+    assert.equal(initialized.status, 0);
     const privateFiles = [
       "node_modules/demo/index.js",
       ".env",
@@ -97,7 +97,7 @@ describe("generated scaffolds", () => {
       ["check-ignore", "--no-index", "--stdin", "-z"],
       `${privateFiles.join("\0")}\0`,
     );
-    assert.ok(ignored.status === 0);
+    assert.equal(ignored.status, 0);
     assert.deepEqual(ignored.stdout.split("\0").filter(Boolean).sort(), privateFiles.toSorted());
     const examples = [
       ".env.example",

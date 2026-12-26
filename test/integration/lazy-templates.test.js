@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 describe("package-generator native template loading", () => {
   let main, view;
 
@@ -60,17 +59,10 @@ describe("package-generator native template loading", () => {
     t.mock.method(view.inputDialog, "setStatus");
     view.attach("package");
     await view.confirm();
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        view.inputDialog.setStatus.mock.calls,
-        [
-          {
-            type: "error",
-            message: "Held template import failed",
-          },
-        ],
-      ),
-    );
+    globalThis.assertCalledWith(view.inputDialog.setStatus, {
+      type: "error",
+      message: "Held template import failed",
+    });
     assert.equal(view.pendingJob, null);
     view.loadTemplates.mock.mockImplementation(async () => templates);
     await view.confirm();
